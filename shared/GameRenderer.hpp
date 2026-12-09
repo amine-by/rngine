@@ -23,12 +23,13 @@ public:
 
   ~GameRenderer();
 
-  std::map<double, std::variant<sk_sp<SkSVGDOM>, sk_sp<SkImage>>> &
+  std::unordered_map<double, std::variant<sk_sp<SkSVGDOM>, sk_sp<SkImage>>> &
   getImageCacheInternal() {
     return _imageCache;
   };
 
-  std::map<double, sk_sp<skottie::Animation>> &getLottieCacheInternal() {
+  std::unordered_map<double, sk_sp<skottie::Animation>> &
+  getLottieCacheInternal() {
     return _lottieCache;
   };
 
@@ -57,12 +58,14 @@ private:
   int _height{0};
   bool _initialized{false};
 
-  std::map<double, sk_sp<skottie::Animation>> _lottieCache;
-  std::map<double, std::variant<sk_sp<SkSVGDOM>, sk_sp<SkImage>>> _imageCache;
+  std::unordered_map<double, sk_sp<skottie::Animation>> _lottieCache;
+  std::unordered_map<double, std::variant<sk_sp<SkSVGDOM>, sk_sp<SkImage>>>
+      _imageCache;
 
   std::mutex _taskMutex;
   std::queue<std::function<void()>> _taskQueue;
 
+  bool tileHasAsset(const std::variant<TileGrid, TileNode> &tile);
   bool isEntityVisible(const Entity &entity, const SkRect &viewBounds);
 
   bool initializeEGL();

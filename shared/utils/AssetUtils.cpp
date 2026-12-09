@@ -1,7 +1,10 @@
 #include "AssetUtils.hpp"
 #include "FitTransform.hpp"
 #include "GameRenderer.hpp"
+#include "TileGrid.hpp"
+#include "TileNode.hpp"
 #include "include/core/SkPictureRecorder.h"
+#include <android/log.h>
 #include <numbers>
 #include <variant>
 
@@ -264,24 +267,24 @@ static void drawLottie(SkCanvas *canvas,
   canvas->drawRect(SkRect::MakeWH(targetWidth, targetHeight), paint);
 }
 
-void drawAsset(SkCanvas *canvas, double asset, float targetWidth,
-               float targetHeight, bool flipH, bool flipV, double angle,
-               ObjectFit objectFit, bool clip, Repeat repeat, double progress) {
-  if (asset == 0) {
+static void drawTileNode(SkCanvas *canvas, const TileNode &node,
+                         float targetWidth, float targetHeight, double angle,
+                         bool clip) {
+  if (node.asset == 0 || targetWidth <= 0.0f || targetHeight <= 0.0f) {
     return;
   }
 
   SkAutoCanvasRestore restoreGuard(canvas, true);
 
-  if (flipH || flipV || angle != 0.0) {
+  if (node.flipH || node.flipV || angle != 0.0) {
     canvas->translate(targetWidth * 0.5f, targetHeight * 0.5f);
 
     if (angle != 0.0) {
       canvas->rotate(static_cast<float>(angle * (180.0 / std::numbers::pi)));
     }
 
-    if (flipH || flipV) {
-      canvas->scale(flipH ? -1.0f : 1.0f, flipV ? -1.0f : 1.0f);
+    if (node.flipH || node.flipV) {
+      canvas->scale(node.flipH ? -1.0f : 1.0f, node.flipV ? -1.0f : 1.0f);
     }
 
     canvas->translate(-targetWidth * 0.5f, -targetHeight * 0.5f);
@@ -289,19 +292,19 @@ void drawAsset(SkCanvas *canvas, double asset, float targetWidth,
 
   auto &gameRenderer = GameRenderer::getInstance();
 
-  if (asset > 0) {
+  if (node.asset > 0) {
     auto &imageCache = gameRenderer.getImageCacheInternal();
-    auto imageIt = imageCache.find(asset);
+    const auto imageIt = imageCache.find(node.asset);
     if (imageIt != imageCache.end()) {
       std::visit(
           [&](const auto &image) {
             using T = std::decay_t<decltype(image)>;
             if constexpr (std::is_same_v<T, sk_sp<SkSVGDOM>>) {
-              drawSVG(canvas, image, targetWidth, targetHeight, objectFit, clip,
-                      repeat);
+              drawSVG(canvas, image, targetWidth, targetHeight, node.objectFit,
+                      clip, node.repeat);
             } else {
-              drawRaster(canvas, image, targetWidth, targetHeight, objectFit,
-                         clip, repeat);
+              drawRaster(canvas, image, targetWidth, targetHeight,
+                         node.objectFit, clip, node.repeat);
             }
           },
           imageIt->second);
@@ -310,32 +313,121 @@ void drawAsset(SkCanvas *canvas, double asset, float targetWidth,
   }
 
   auto &lottieCache = gameRenderer.getLottieCacheInternal();
-  auto lottieIt = lottieCache.find(asset);
+  const auto lottieIt = lottieCache.find(node.asset);
   if (lottieIt != lottieCache.end() && lottieIt->second) {
-    drawLottie(canvas, lottieIt->second, targetWidth, targetHeight, objectFit,
-               clip, repeat, progress);
+    drawLottie(canvas, lottieIt->second, targetWidth, targetHeight,
+               node.objectFit, clip, node.repeat, node.progress);
   }
 }
 
-void updateProgress(double &progress, const double speed, const bool loop,
-                    const double asset, const double deltaTime) {
-  if (asset < 0) {
-    auto &lottieCache = GameRenderer::getInstance().getLottieCacheInternal();
-    auto it = lottieCache.find(asset);
-    if (it != lottieCache.end() && it->second) {
-      if (speed > 0) {
-        double newProgress =
-            progress + (deltaTime * speed) / it->second->duration();
+static void drawTileGrid(SkCanvas *canvas, const TileGrid &tile,
+                         float targetWidth, float targetHeight, double angle,
+                         bool clip) {
 
-        if (loop) {
-          progress = std::fmod(newProgress, 1.0);
-        } else {
-          progress = std::min(newProgress, 1.0);
+  __android_log_print(ANDROID_LOG_INFO, "GameMethods", "drawTileGrid: begin");
+
+  if (tile.cols < 1.0 || tile.cells.empty()) {
+    return;
+  }
+
+  SkAutoCanvasRestore outerRestore(canvas, true);
+
+  if (angle != 0.0) {
+    canvas->translate(targetWidth * 0.5f, targetHeight * 0.5f);
+    canvas->rotate(static_cast<float>(angle * (180.0 / std::numbers::pi)));
+    canvas->translate(-targetWidth * 0.5f, -targetHeight * 0.5f);
+  }
+
+  const size_t cols = static_cast<size_t>(tile.cols);
+  const size_t totalCells = tile.cells.size();
+  const size_t rows = (totalCells + cols - 1) / cols;
+  const float cellHeight = targetHeight / static_cast<float>(rows);
+
+  __android_log_print(
+      ANDROID_LOG_INFO, "GameMethods",
+      "drawTileGrid: cols=%.0f cells=%zu rows=%zu w=%.1f h=%.1f", tile.cols,
+      tile.cells.size(), rows, targetWidth, targetHeight);
+
+  for (size_t rowIdx = 0; rowIdx < rows; ++rowIdx) {
+    const size_t rowStart = rowIdx * cols;
+    const size_t rowCount = std::min(cols, totalCells - rowStart);
+    const float cellWidth = targetWidth / static_cast<float>(rowCount);
+    const float y = static_cast<float>(rowIdx) * cellHeight;
+
+    for (size_t colIdx = 0; colIdx < rowCount; ++colIdx) {
+      const TileNode &node = tile.cells[rowStart + colIdx];
+      if (node.asset == 0.0) {
+        continue;
+      }
+
+      SkAutoCanvasRestore cellRestore(canvas, true);
+      canvas->translate(static_cast<float>(colIdx) * cellWidth, y);
+
+      __android_log_print(ANDROID_LOG_INFO, "GameMethods",
+                          "drawTileGrid -> drawTileNode: r=%zu c=%zu "
+                          "asset=%.0f cw=%.1f ch=%.1f",
+                          rowIdx, colIdx, node.asset, cellWidth, cellHeight);
+
+      drawTileNode(canvas, node, cellWidth, cellHeight, 0.0, clip);
+    }
+  }
+}
+
+void drawAsset(SkCanvas *canvas, const std::variant<TileGrid, TileNode> &tile,
+               float targetWidth, float targetHeight, double angle, bool clip) {
+  std::visit(
+      [=](const auto &item) {
+        using T = std::decay_t<decltype(item)>;
+        if constexpr (std::is_same_v<T, TileGrid>) {
+          drawTileGrid(canvas, item, targetWidth, targetHeight, angle, clip);
+        } else if constexpr (std::is_same_v<T, TileNode>) {
+          drawTileNode(canvas, item, targetWidth, targetHeight, angle, clip);
         }
+      },
+      tile);
+}
+
+static void updateNodeProgress(TileNode &node, const double deltaTime) {
+  if (node.asset < 0) {
+    auto &lottieCache = GameRenderer::getInstance().getLottieCacheInternal();
+    const auto it = lottieCache.find(node.asset);
+
+    if (it != lottieCache.end() && it->second && node.speed > 0.0) {
+      const double duration = it->second->duration();
+      if (duration <= 0.0) {
+        return;
+      }
+
+      const double nextProgress =
+          node.progress + (deltaTime * node.speed) / duration;
+
+      if (node.loop) {
+        node.progress = std::fmod(nextProgress, 1.0);
+        if (node.progress < 0.0) {
+          node.progress += 1.0;
+        }
+      } else {
+        node.progress = std::min(nextProgress, 1.0);
       }
     }
-  } else if (progress) {
-    progress = 0;
+  } else if (node.progress != 0.0) {
+    node.progress = 0.0;
   }
+}
+
+void updateProgress(std::variant<TileGrid, TileNode> &tile,
+                    const double deltaTime) {
+  std::visit(
+      [deltaTime](auto &item) {
+        using T = std::decay_t<decltype(item)>;
+        if constexpr (std::is_same_v<T, TileNode>) {
+          updateNodeProgress(item, deltaTime);
+        } else if constexpr (std::is_same_v<T, TileGrid>) {
+          for (TileNode &cell : item.cells) {
+            updateNodeProgress(cell, deltaTime);
+          }
+        }
+      },
+      tile);
 }
 } // namespace margelo::nitro::rngine::AssetUtils

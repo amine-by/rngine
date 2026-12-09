@@ -175,12 +175,11 @@ void GameRenderer::render(const Screen &screen,
     canvas->clear(parsedScreenColor);
   }
 
-  if (screen.asset != 0.0) {
+  if (tileHasAsset(screen.tile)) {
     SkAutoCanvasRestore restore(canvas, true);
     canvas->translate(gameBounds.left(), gameBounds.top());
-    AssetUtils::drawAsset(canvas, screen.asset, virtualWidth, virtualHeight,
-                          screen.flipH, screen.flipV, 0.0, screen.objectFit,
-                          screen.clip, screen.repeat, screen.progress);
+    AssetUtils::drawAsset(canvas, screen.tile, virtualWidth, virtualHeight, 0.0,
+                          screen.clip);
   }
 
   for (const auto &[id, entity] : entities) {
@@ -190,7 +189,7 @@ void GameRenderer::render(const Screen &screen,
 
     const uint32_t parsedEntityColor = ColorUtils::parseString(entity.color);
 
-    if (parsedEntityColor != 0x00000000 || entity.asset != 0.0) {
+    if (parsedEntityColor != 0x00000000 || tileHasAsset(entity.tile)) {
       float px = static_cast<float>(entity.px);
       float py = static_cast<float>(entity.py);
 
@@ -227,7 +226,7 @@ void GameRenderer::render(const Screen &screen,
             entity.shape);
       }
 
-      if (entity.asset != 0.0) {
+      if (tileHasAsset(entity.tile)) {
         float width = 0.f, height = 0.f;
         std::visit(
             [&](const auto &shape) {
@@ -246,9 +245,8 @@ void GameRenderer::render(const Screen &screen,
         SkAutoCanvasRestore autoRestore(canvas, true);
         canvas->translate(px - width / 2, py - height / 2);
 
-        AssetUtils::drawAsset(canvas, entity.asset, width, height, entity.flipH,
-                              entity.flipV, entity.angle, entity.objectFit,
-                              entity.clip, entity.repeat, entity.progress);
+        AssetUtils::drawAsset(canvas, entity.tile, width, height, entity.angle,
+                              entity.clip);
       }
     }
   }
@@ -257,6 +255,13 @@ void GameRenderer::render(const Screen &screen,
 
   _grContext->flushAndSubmit(_surface.get());
   eglSwapBuffers(_eglDisplay, _eglSurface);
+}
+
+bool GameRenderer::tileHasAsset(const std::variant<TileGrid, TileNode> &tile) {
+  if (const auto *node = std::get_if<TileNode>(&tile)) {
+    return node->asset != 0.0;
+  }
+  return true;
 }
 
 bool GameRenderer::isEntityVisible(const Entity &entity,

@@ -6,13 +6,110 @@
 #include "ObjectFit.hpp"
 #include "Repeat.hpp"
 #include "ScreenInitializer.hpp"
+#include "TileGrid.hpp"
+#include "TileGridInitializer.hpp"
+#include "TileNode.hpp"
+#include "TileNodeInitializer.hpp"
 #include "WorldInitializer.hpp"
-#include "include/core/SkImage.h"
 #include "include/core/SkStream.h"
 #include <android/log.h>
 #include <fbjni/fbjni.h>
+#include <optional>
+#include <type_traits>
+#include <variant>
+#include <vector>
 
 namespace margelo::nitro::rngine {
+static void patch(const auto &field, auto &target) {
+  if (field.has_value()) {
+    target = field.value();
+  }
+}
+
+static void setTile(
+    const std::optional<std::variant<TileGridInitializer, TileNodeInitializer>>
+        &field,
+    std::variant<TileGrid, TileNode> &target) {
+  if (field.has_value()) {
+    std::visit(
+        [&](const auto &tile) {
+          using T = std::decay_t<decltype(tile)>;
+          if constexpr (std::is_same_v<T, TileGridInitializer>) {
+            std::vector<TileNode> cells{};
+            for (const auto cell : tile.cells) {
+              cells.push_back(TileNode(
+                  cell.asset.value_or(0.0), cell.flipH.value_or(false),
+                  cell.flipV.value_or(false),
+                  cell.objectFit.value_or(ObjectFit::FILL),
+                  cell.repeat.value_or(Repeat::NO_REPEAT),
+                  cell.progress.value_or(0.0), cell.speed.value_or(1.0),
+                  cell.loop.value_or(false)));
+            }
+            target = TileGrid(tile.cols, cells);
+          } else if constexpr (std::is_same_v<T, TileNodeInitializer>) {
+            target =
+                TileNode(tile.asset.value_or(0.0), tile.flipH.value_or(false),
+                         tile.flipV.value_or(false),
+                         tile.objectFit.value_or(ObjectFit::FILL),
+                         tile.repeat.value_or(Repeat::NO_REPEAT),
+                         tile.progress.value_or(0.0), tile.speed.value_or(1.0),
+                         tile.loop.value_or(false));
+          }
+        },
+        field.value());
+  } else {
+    target = TileNode(0.0, false, false, ObjectFit::FILL, Repeat::NO_REPEAT,
+                      0.0, 1.0, false);
+  }
+}
+
+static void patchTile(
+    const std::optional<std::variant<TileGridInitializer, TileNodeInitializer>>
+        &field,
+    std::variant<TileGrid, TileNode> &target) {
+  if (field.has_value()) {
+    std::visit(
+        [&](const auto &fieldTile, auto &targetTile) {
+          using F = std::decay_t<decltype(fieldTile)>;
+          if constexpr (std::is_same_v<F, TileGridInitializer>) {
+            std::vector<TileNode> cells{};
+            for (const auto cell : fieldTile.cells) {
+              cells.push_back(TileNode(
+                  cell.asset.value_or(0.0), cell.flipH.value_or(false),
+                  cell.flipV.value_or(false),
+                  cell.objectFit.value_or(ObjectFit::FILL),
+                  cell.repeat.value_or(Repeat::NO_REPEAT),
+                  cell.progress.value_or(0.0), cell.speed.value_or(1.0),
+                  cell.loop.value_or(false)));
+            }
+            target = TileGrid(fieldTile.cols, cells);
+          } else if constexpr (std::is_same_v<F, TileNodeInitializer>) {
+            using T = std::decay_t<decltype(targetTile)>;
+            if constexpr (std::is_same_v<T, TileNode>) {
+              patch(fieldTile.asset, targetTile.asset);
+              patch(fieldTile.flipH, targetTile.flipH);
+              patch(fieldTile.flipV, targetTile.flipV);
+              patch(fieldTile.objectFit, targetTile.objectFit);
+              patch(fieldTile.repeat, targetTile.repeat);
+              patch(fieldTile.progress, targetTile.progress);
+              patch(fieldTile.speed, targetTile.speed);
+              patch(fieldTile.loop, targetTile.loop);
+            } else if constexpr (std::is_same_v<T, TileGrid>) {
+              target = TileNode(fieldTile.asset.value_or(0.0),
+                                fieldTile.flipH.value_or(false),
+                                fieldTile.flipV.value_or(false),
+                                fieldTile.objectFit.value_or(ObjectFit::FILL),
+                                fieldTile.repeat.value_or(Repeat::NO_REPEAT),
+                                fieldTile.progress.value_or(0.0),
+                                fieldTile.speed.value_or(1.0),
+                                fieldTile.loop.value_or(false));
+            }
+          }
+        },
+        field.value(), target);
+  }
+}
+
 void GameMethods::setWorld(const WorldInitializer &worldInitializer) {
   auto &instance = GameLoop::getInstance();
   std::lock_guard<std::mutex> lock(instance.getWorldMutexInternal());
@@ -36,16 +133,9 @@ void GameMethods::setScreen(const ScreenInitializer &screenInitializer) {
   screenInternal.width = screenInitializer.width;
   screenInternal.height = screenInitializer.height;
   screenInternal.color = screenInitializer.color.value_or("transparent");
-  screenInternal.asset = screenInitializer.asset.value_or(0.0);
-  screenInternal.flipH = screenInitializer.flipH.value_or(false);
-  screenInternal.flipV = screenInitializer.flipV.value_or(false);
-  screenInternal.objectFit =
-      screenInitializer.objectFit.value_or(ObjectFit::FILL);
   screenInternal.clip = screenInitializer.clip.value_or(false);
-  screenInternal.repeat = screenInitializer.repeat.value_or(Repeat::NO_REPEAT);
-  screenInternal.progress = screenInitializer.progress.value_or(0.0);
-  screenInternal.speed = screenInitializer.speed.value_or(1.0);
-  screenInternal.loop = screenInitializer.loop.value_or(false);
+
+  setTile(screenInitializer.tile, screenInternal.tile);
 
   __android_log_print(ANDROID_LOG_INFO, "GameMethods",
                       "setScreen: width=%.0f height=%.0f", screenInternal.width,
@@ -69,23 +159,14 @@ void GameMethods::setEntities(
     entityInternal.angle = entityInitializer.angle.value_or(0.0);
     entityInternal.isSensor = entityInitializer.isSensor.value_or(false);
     entityInternal.color = entityInitializer.color.value_or("transparent");
-    entityInternal.asset = entityInitializer.asset.value_or(0.0);
-    entityInternal.flipH = entityInitializer.flipH.value_or(false);
-    entityInternal.flipV = entityInitializer.flipV.value_or(false);
-    entityInternal.objectFit =
-        entityInitializer.objectFit.value_or(ObjectFit::FILL);
     entityInternal.clip = entityInitializer.clip.value_or(false);
-    entityInternal.repeat =
-        entityInitializer.repeat.value_or(Repeat::NO_REPEAT);
-    entityInternal.progress = entityInitializer.progress.value_or(0.0);
-    entityInternal.speed = entityInitializer.speed.value_or(1.0);
-    entityInternal.loop = entityInitializer.loop.value_or(false);
     entityInternal.vx = entityInitializer.vx.value_or(0.0);
     entityInternal.vy = entityInitializer.vy.value_or(0.0);
     entityInternal.ax = entityInitializer.ax.value_or(0.0);
     entityInternal.ay = entityInitializer.ay.value_or(0.0);
     entityInternal.mass = entityInitializer.mass.value_or(0.0);
     entityInternal.restitution = entityInitializer.restitution.value_or(0.0);
+    setTile(entityInitializer.tile, entityInternal.tile);
   }
 
   __android_log_print(ANDROID_LOG_INFO, "GameMethods",
@@ -147,23 +228,14 @@ void GameMethods::spawn(
     entityInternal.angle = entityInitializer.angle.value_or(0.0);
     entityInternal.isSensor = entityInitializer.isSensor.value_or(false);
     entityInternal.color = entityInitializer.color.value_or("transparent");
-    entityInternal.asset = entityInitializer.asset.value_or(0.0);
-    entityInternal.flipH = entityInitializer.flipH.value_or(false);
-    entityInternal.flipV = entityInitializer.flipV.value_or(false);
-    entityInternal.objectFit =
-        entityInitializer.objectFit.value_or(ObjectFit::FILL);
     entityInternal.clip = entityInitializer.clip.value_or(false);
-    entityInternal.repeat =
-        entityInitializer.repeat.value_or(Repeat::NO_REPEAT);
-    entityInternal.progress = entityInitializer.progress.value_or(0.0);
-    entityInternal.speed = entityInitializer.speed.value_or(1.0);
-    entityInternal.loop = entityInitializer.loop.value_or(false);
     entityInternal.vx = entityInitializer.vx.value_or(0.0);
     entityInternal.vy = entityInitializer.vy.value_or(0.0);
     entityInternal.ax = entityInitializer.ax.value_or(0.0);
     entityInternal.ay = entityInitializer.ay.value_or(0.0);
     entityInternal.mass = entityInitializer.mass.value_or(0.0);
     entityInternal.restitution = entityInitializer.restitution.value_or(0.0);
+    setTile(entityInitializer.tile, entityInternal.tile);
 
     __android_log_print(ANDROID_LOG_INFO, "GameMethods",
                         "spawn: spawned entity id=%s",
@@ -190,12 +262,6 @@ void GameMethods::despawn(const std::string &id) {
   }
 }
 
-static void patch(const auto &field, auto &target) {
-  if (field.has_value()) {
-    target = field.value();
-  }
-}
-
 void GameMethods::updateEntities(
     const std::vector<EntityUpdate> &entityUpdates) {
   auto &instance = GameLoop::getInstance();
@@ -216,22 +282,15 @@ void GameMethods::updateEntities(
       patch(entityUpdate.shape, entity->shape);
       patch(entityUpdate.angle, entity->angle);
       patch(entityUpdate.isSensor, entity->isSensor);
-      patch(entityUpdate.asset, entity->asset);
-      patch(entityUpdate.progress, entity->progress);
-      patch(entityUpdate.speed, entity->speed);
-      patch(entityUpdate.loop, entity->loop);
       patch(entityUpdate.color, entity->color);
-      patch(entityUpdate.flipH, entity->flipH);
-      patch(entityUpdate.flipV, entity->flipV);
-      patch(entityUpdate.objectFit, entity->objectFit);
       patch(entityUpdate.clip, entity->clip);
-      patch(entityUpdate.repeat, entity->repeat);
       patch(entityUpdate.vx, entity->vx);
       patch(entityUpdate.vy, entity->vy);
       patch(entityUpdate.ax, entity->ax);
       patch(entityUpdate.ay, entity->ay);
       patch(entityUpdate.mass, entity->mass);
       patch(entityUpdate.restitution, entity->restitution);
+      patchTile(entityUpdate.tile, entity->tile);
     }
 
     __android_log_print(ANDROID_LOG_INFO, "GameMethods",
@@ -250,16 +309,9 @@ void GameMethods::updateScreen(const ScreenUpdate &screenUpdate) {
   patch(screenUpdate.py, screen.py);
   patch(screenUpdate.width, screen.width);
   patch(screenUpdate.height, screen.height);
-  patch(screenUpdate.asset, screen.asset);
-  patch(screenUpdate.progress, screen.progress);
-  patch(screenUpdate.speed, screen.speed);
-  patch(screenUpdate.loop, screen.loop);
   patch(screenUpdate.color, screen.color);
-  patch(screenUpdate.flipH, screen.flipH);
-  patch(screenUpdate.flipV, screen.flipV);
-  patch(screenUpdate.objectFit, screen.objectFit);
   patch(screenUpdate.clip, screen.clip);
-  patch(screenUpdate.repeat, screen.repeat);
+  patchTile(screenUpdate.tile, screen.tile);
 
   __android_log_print(ANDROID_LOG_INFO, "GameMethods",
                       "updateScreen: patched screen");

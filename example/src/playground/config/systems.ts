@@ -5,6 +5,8 @@ import {
   type EntityUpdate,
   type ScreenUpdate,
   type System,
+  type TileNode,
+  type TileNodeInitializer,
 } from 'rngine';
 import { getAssets } from '../../assets/assetsManager';
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from './consts';
@@ -17,16 +19,21 @@ export const systems: System[] = [
   {
     screen: true,
     collisions: [{ a: 'player', b: 'platform' }],
-    entities: ['player'],
+    entities: ['player', 'platform_1'],
     onTick: ({ entities, collisions, screen }) => {
+      console.log(entities);
       const player = entities![0] as Entity;
+      const playerTile = player.tile as TileNode;
 
-      let entityUpdate: EntityUpdate = {
+      const playerUpdate: EntityUpdate = {
         id: 'player',
+        tile: {},
       };
 
+      const playerTileUpdate = playerUpdate.tile as TileNodeInitializer;
+
       if (playerState.targetVx !== player?.vx) {
-        entityUpdate.vx = playerState.targetVx;
+        playerUpdate.vx = playerState.targetVx;
       }
 
       let screenUpdate: ScreenUpdate = {};
@@ -36,14 +43,14 @@ export const systems: System[] = [
         newHeight: number,
         newAsset?: number
       ) => {
-        entityUpdate.asset = newAsset;
-        entityUpdate.shape = { width: newWidth, height: newHeight };
-        entityUpdate.loop = true;
-        entityUpdate.progress = 0;
+        playerUpdate.shape = { width: newWidth, height: newHeight };
+        playerTileUpdate.asset = newAsset;
+        playerTileUpdate.loop = true;
+        playerTileUpdate.progress = 0;
 
         if ('height' in player.shape) {
           const heightDiff = newHeight - player.shape.height;
-          entityUpdate.py = player.py - heightDiff / 2;
+          playerUpdate.py = player.py - heightDiff / 2;
         }
       };
 
@@ -51,39 +58,45 @@ export const systems: System[] = [
         if (
           playerState.canRefillJumps &&
           playerState.availableJumps < 2 &&
-          player.asset !== Appearing
+          playerTile.asset !== Appearing
         ) {
           playerState.availableJumps = 2;
         }
 
         if (playerState.targetVx === 0) {
-          if (player?.asset !== Idle && player.asset !== Appearing) {
+          if (playerTile.asset !== Idle && playerTile.asset !== Appearing) {
             setShapeWithAnchor(21, 29, Idle);
-          } else if (player?.asset === Appearing && player?.progress === 1) {
-            entityUpdate.asset = Idle;
-            entityUpdate.shape = { width: 21, height: 29 };
-            entityUpdate.loop = true;
-            entityUpdate.progress = 0;
+          } else if (
+            playerTile.asset === Appearing &&
+            playerTile.progress === 1
+          ) {
+            playerUpdate.shape = { width: 21, height: 29 };
+            playerTileUpdate.asset = Idle;
+            playerTileUpdate.loop = true;
+            playerTileUpdate.progress = 0;
           }
-        } else if (player?.asset !== Run) {
+        } else if (playerTile.asset !== Run) {
           setShapeWithAnchor(23, 30, Run);
         }
       } else {
         playerState.canRefillJumps = true;
 
         if (
-          player?.vy < 0 &&
-          player?.asset !== Jump &&
-          player?.asset !== Double_Jump
+          player.vy < 0 &&
+          playerTile.asset !== Jump &&
+          playerTile.asset !== Double_Jump
         ) {
           setShapeWithAnchor(21, 31, Jump);
         } else if (
-          player?.vy > 0 &&
-          player?.asset !== Fall &&
-          player?.asset !== Double_Jump
+          player.vy > 0 &&
+          playerTile.asset !== Fall &&
+          playerTile.asset !== Double_Jump
         ) {
           setShapeWithAnchor(23, 29, Fall);
-        } else if (player?.asset === Double_Jump && player?.progress === 1) {
+        } else if (
+          playerTile.asset === Double_Jump &&
+          playerTile.progress === 1
+        ) {
           setShapeWithAnchor(23, 31, Jump);
         }
       }
@@ -101,11 +114,11 @@ export const systems: System[] = [
       }
 
       if (
-        typeof entityUpdate.vx !== 'undefined' ||
-        typeof entityUpdate.asset !== 'undefined' ||
-        typeof entityUpdate.shape !== 'undefined'
+        typeof playerUpdate.vx !== 'undefined' ||
+        typeof playerTileUpdate.asset !== 'undefined' ||
+        typeof playerUpdate.shape !== 'undefined'
       ) {
-        updateEntity(entityUpdate);
+        updateEntity(playerUpdate);
       }
 
       if (

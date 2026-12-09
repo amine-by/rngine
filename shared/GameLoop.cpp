@@ -189,10 +189,7 @@ void GameLoop::updateStats(double deltaTime) {
 
 void GameLoop::updateScreen(double deltaTime) {
   std::lock_guard<std::mutex> lock(_mutex);
-  if (_screen.asset != 0) {
-    AssetUtils::updateProgress(_screen.progress, _screen.speed, _screen.loop,
-                               _screen.asset, deltaTime);
-  }
+  AssetUtils::updateProgress(_screen.tile, deltaTime);
 }
 
 void GameLoop::updateEntities(double deltaTime) {
@@ -212,8 +209,7 @@ void GameLoop::updateEntities(double deltaTime) {
     entity.px += entity.vx * deltaTime;
     entity.py += entity.vy * deltaTime;
 
-    AssetUtils::updateProgress(entity.progress, entity.speed, entity.loop,
-                               entity.asset, deltaTime);
+    AssetUtils::updateProgress(entity.tile, deltaTime);
   }
 }
 
