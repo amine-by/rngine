@@ -70,10 +70,12 @@ function PlaygroundContent() {
     updateEntity({
       id: 'player',
       vy: -250,
-      asset: hasOneRemainingJump ? Double_Jump : undefined,
-      loop: !hasOneRemainingJump,
       shape: hasOneRemainingJump ? { width: 26, height: 26 } : undefined,
-      progress: 0,
+      tile: {
+        asset: hasOneRemainingJump ? Double_Jump : undefined,
+        loop: !hasOneRemainingJump,
+        progress: 0,
+      },
     });
 
     playerState.availableJumps -= 1;
@@ -86,7 +88,9 @@ function PlaygroundContent() {
     updateEntity({
       id: 'player',
       vx: -100,
-      flipH: true,
+      tile: {
+        flipH: true,
+      },
     });
   };
 
@@ -96,7 +100,9 @@ function PlaygroundContent() {
     updateEntity({
       id: 'player',
       vx: 100,
-      flipH: false,
+      tile: {
+        flipH: false,
+      },
     });
   };
 

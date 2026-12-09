@@ -32,20 +32,16 @@ export type ObjectFit = 'fill' | 'contain' | 'cover' | 'none';
 
 export type Repeat = 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y';
 
-interface Renderable {
-  /** Fill color as a hex string e.g. `'#00ff00'`. */
-  color?: string;
-  /** Asset to render, use `require` with the file path to get the id. */
+export interface TileNodeInitializer {
+  /** Asset id from `getAssets(...)` */
   asset?: number;
   /** Whether to flip the rendered asset horizontally. */
   flipH?: boolean;
   /** Whether to flip the rendered asset vertically. */
   flipV?: boolean;
-  /** How the asset should be scaled to fit its target dimensions. Defaults to `'fill'`. */
+  /** How the asset should be scaled to fit its target dimensions. */
   objectFit?: ObjectFit;
-  /** Explicitly clips content that overflows the target dimensions. Defaults to `false`. */
-  clip?: boolean;
-  /** Repeating/tiling mode for the asset across target bounds. Defaults to `'no-repeat'`. */
+  /** Repeating/tiling mode for the asset across target bounds. */
   repeat?: Repeat;
   /** Animation progress between 0 and 1, automatically advanced each tick for Lottie assets. */
   progress?: number;
@@ -53,6 +49,22 @@ interface Renderable {
   speed?: number;
   /** Whether the Lottie animation should restart automatically upon completion. */
   loop?: boolean;
+}
+
+export interface TileGridInitializer {
+  /** Number of columns in the grid */
+  cols: number;
+  /** Flat list of tiles placed sequentially row by row. */
+  cells: TileNodeInitializer[];
+}
+
+interface Renderable {
+  /** Fill color as a hex string e.g. `'#00ff00'`. */
+  color?: string;
+  /** Explicitly clips content that overflows the target dimensions. Defaults to `false`. */
+  clip?: boolean;
+  /** Tile configuration as either a multi-cell grid or a single standalone tile node. */
+  tile?: TileGridInitializer | TileNodeInitializer;
 }
 
 interface Kinematic {
@@ -87,8 +99,26 @@ export type World = CustomType<
 
 export interface ScreenInitializer extends Positioned, Rect, Renderable {}
 
+export type TileNode = CustomType<
+  Required<TileNodeInitializer>,
+  'margelo::nitro::rngine::TileNode',
+  { include: 'TileNode.hpp' }
+>;
+
+export type TileGrid = CustomType<
+  Required<Omit<TileGridInitializer, 'cells'>> & {
+    /** Flat list of tiles placed sequentially row by row. */
+    cells: TileNode[];
+  },
+  'margelo::nitro::rngine::TileGrid',
+  { include: 'TileGrid.hpp' }
+>;
+
 export type Screen = CustomType<
-  Required<ScreenInitializer>,
+  Required<Omit<ScreenInitializer, 'tile'>> & {
+    /** Tile configuration as either a multi-cell grid or a single standalone tile node. */
+    tile: TileGrid | TileNode;
+  },
   'margelo::nitro::rngine::Screen',
   { include: 'Screen.hpp' }
 >;
@@ -102,7 +132,10 @@ export interface EntityInitializer
 }
 
 export type Entity = CustomType<
-  Required<EntityInitializer>,
+  Required<Omit<EntityInitializer, 'tile'>> & {
+    /** Tile configuration as either a multi-cell grid or a single standalone tile node. */
+    tile: TileGrid | TileNode;
+  },
   'margelo::nitro::rngine::Entity',
   { include: 'Entity.hpp' }
 >;

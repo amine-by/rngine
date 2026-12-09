@@ -9,7 +9,7 @@ import { setGameState, snakeState } from './state';
 import { CELL, COLS, HALF_CELL, ROWS } from './consts';
 import { getAssets } from '../../assets/assetsManager';
 
-const { Head, Body_Turning, Body, Tail } = getAssets('Snake') ?? {};
+const { Head, Body_Turning, Body, Tail } = getAssets('Snake');
 
 export const systems: System[] = [
   {
@@ -109,7 +109,10 @@ export const systems: System[] = [
 
       updates.push({
         id: entities![0]!.id,
-        ...HEAD_ASSET_MAP[snakeState.direction],
+        angle: HEAD_ASSET_MAP[snakeState.direction].angle,
+        tile: {
+          asset: HEAD_ASSET_MAP[snakeState.direction].asset,
+        },
       });
 
       const BODY_ASSET_MAP = {
@@ -174,7 +177,10 @@ export const systems: System[] = [
 
         updates.push({
           id: entities![i]!.id,
-          ...BODY_ASSET_MAP[bodyKey],
+          angle: BODY_ASSET_MAP[bodyKey].angle,
+          tile: {
+            asset: BODY_ASSET_MAP[bodyKey].asset,
+          },
         });
       }
 
@@ -211,7 +217,10 @@ export const systems: System[] = [
       }
       updates.push({
         id: entities![entities!.length - 1]!.id,
-        ...TAIL_ASSET_MAP[tailKey],
+        angle: TAIL_ASSET_MAP[tailKey].angle,
+        tile: {
+          asset: TAIL_ASSET_MAP[tailKey].asset,
+        },
       });
 
       updateEntities(updates);

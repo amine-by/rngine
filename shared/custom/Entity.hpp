@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TileGrid.hpp"
 #if __has_include(<NitroModules/JSIConverter.hpp>)
 #include <NitroModules/JSIConverter.hpp>
 #else
@@ -22,9 +23,8 @@
 #endif
 
 #include "Circle.hpp"
-#include "ObjectFit.hpp"
 #include "Rect.hpp"
-#include "Repeat.hpp"
+#include "TileNode.hpp"
 #include <string>
 #include <variant>
 
@@ -38,15 +38,8 @@ public:
   double angle SWIFT_PRIVATE;
   bool isSensor SWIFT_PRIVATE;
   std::string color SWIFT_PRIVATE;
-  double asset SWIFT_PRIVATE;
-  bool flipH SWIFT_PRIVATE;
-  bool flipV SWIFT_PRIVATE;
-  ObjectFit objectFit SWIFT_PRIVATE;
   bool clip SWIFT_PRIVATE;
-  Repeat repeat SWIFT_PRIVATE;
-  double progress SWIFT_PRIVATE;
-  double speed SWIFT_PRIVATE;
-  bool loop SWIFT_PRIVATE;
+  std::variant<TileGrid, TileNode> tile SWIFT_PRIVATE;
   double vx SWIFT_PRIVATE;
   double vy SWIFT_PRIVATE;
   double ax SWIFT_PRIVATE;
@@ -58,16 +51,12 @@ public:
   Entity() = default;
   explicit Entity(std::string id, double px, double py,
                   std::variant<Rect, Circle> shape, double angle, bool isSensor,
-                  std::string color, double asset, bool flipH, bool flipV,
-                  ObjectFit objectFit, bool clip, Repeat repeat,
-                  double progress, double speed, bool loop, double vx,
-                  double vy, double ax, double ay, double mass,
-                  double restitution)
+                  std::string color, bool clip,
+                  std::variant<TileGrid, TileNode> tile, double vx, double vy,
+                  double ax, double ay, double mass, double restitution)
       : id(id), px(px), py(py), shape(shape), angle(angle), isSensor(isSensor),
-        color(color), asset(asset), flipH(flipH), flipV(flipV),
-        objectFit(objectFit), clip(clip), repeat(repeat), progress(progress),
-        speed(speed), loop(loop), vx(vx), vy(vy), ax(ax), ay(ay), mass(mass),
-        restitution(restitution) {}
+        color(color), clip(clip), tile(tile), vx(vx), vy(vy), ax(ax), ay(ay),
+        mass(mass), restitution(restitution) {}
 
 public:
   friend bool operator==(const Entity &lhs, const Entity &rhs) = default;
@@ -103,33 +92,12 @@ template <> struct JSIConverter<rngine::Entity> final {
         JSIConverter<std::string>::fromJSI(
             runtime,
             obj.getProperty(runtime, PropNameIDCache::get(runtime, "color"))),
-        JSIConverter<double>::fromJSI(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "asset"))),
-        JSIConverter<bool>::fromJSI(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "flipH"))),
-        JSIConverter<bool>::fromJSI(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "flipV"))),
-        JSIConverter<rngine::ObjectFit>::fromJSI(
-            runtime, obj.getProperty(
-                         runtime, PropNameIDCache::get(runtime, "objectFit"))),
         JSIConverter<bool>::fromJSI(
             runtime,
             obj.getProperty(runtime, PropNameIDCache::get(runtime, "clip"))),
-        JSIConverter<rngine::Repeat>::fromJSI(
+        JSIConverter<std::variant<rngine::TileGrid, rngine::TileNode>>::fromJSI(
             runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "repeat"))),
-        JSIConverter<double>::fromJSI(
-            runtime, obj.getProperty(
-                         runtime, PropNameIDCache::get(runtime, "progress"))),
-        JSIConverter<double>::fromJSI(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "speed"))),
-        JSIConverter<bool>::fromJSI(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "loop"))),
+            obj.getProperty(runtime, PropNameIDCache::get(runtime, "tile"))),
         JSIConverter<double>::fromJSI(
             runtime,
             obj.getProperty(runtime, PropNameIDCache::get(runtime, "vx"))),
@@ -169,25 +137,12 @@ template <> struct JSIConverter<rngine::Entity> final {
                     JSIConverter<bool>::toJSI(runtime, arg.isSensor));
     obj.setProperty(runtime, PropNameIDCache::get(runtime, "color"),
                     JSIConverter<std::string>::toJSI(runtime, arg.color));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "asset"),
-                    JSIConverter<double>::toJSI(runtime, arg.asset));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "flipH"),
-                    JSIConverter<bool>::toJSI(runtime, arg.flipH));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "flipV"),
-                    JSIConverter<bool>::toJSI(runtime, arg.flipV));
-    obj.setProperty(
-        runtime, PropNameIDCache::get(runtime, "objectFit"),
-        JSIConverter<rngine::ObjectFit>::toJSI(runtime, arg.objectFit));
     obj.setProperty(runtime, PropNameIDCache::get(runtime, "clip"),
                     JSIConverter<bool>::toJSI(runtime, arg.clip));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "repeat"),
-                    JSIConverter<rngine::Repeat>::toJSI(runtime, arg.repeat));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "progress"),
-                    JSIConverter<double>::toJSI(runtime, arg.progress));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "speed"),
-                    JSIConverter<double>::toJSI(runtime, arg.speed));
-    obj.setProperty(runtime, PropNameIDCache::get(runtime, "loop"),
-                    JSIConverter<bool>::toJSI(runtime, arg.loop));
+    obj.setProperty(
+        runtime, PropNameIDCache::get(runtime, "tile"),
+        JSIConverter<std::variant<rngine::TileGrid, rngine::TileNode>>::toJSI(
+            runtime, arg.tile));
     obj.setProperty(runtime, PropNameIDCache::get(runtime, "vx"),
                     JSIConverter<double>::toJSI(runtime, arg.vx));
     obj.setProperty(runtime, PropNameIDCache::get(runtime, "vy"),
@@ -240,41 +195,13 @@ template <> struct JSIConverter<rngine::Entity> final {
             runtime,
             obj.getProperty(runtime, PropNameIDCache::get(runtime, "color"))))
       return false;
-    if (!JSIConverter<double>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "asset"))))
-      return false;
-    if (!JSIConverter<bool>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "flipH"))))
-      return false;
-    if (!JSIConverter<bool>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "flipV"))))
-      return false;
-    if (!JSIConverter<rngine::ObjectFit>::canConvert(
-            runtime, obj.getProperty(
-                         runtime, PropNameIDCache::get(runtime, "objectFit"))))
-      return false;
     if (!JSIConverter<bool>::canConvert(
             runtime,
             obj.getProperty(runtime, PropNameIDCache::get(runtime, "clip"))))
       return false;
-    if (!JSIConverter<rngine::Repeat>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "repeat"))))
-      return false;
-    if (!JSIConverter<double>::canConvert(
-            runtime, obj.getProperty(
-                         runtime, PropNameIDCache::get(runtime, "progress"))))
-      return false;
-    if (!JSIConverter<double>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "speed"))))
-      return false;
-    if (!JSIConverter<bool>::canConvert(
-            runtime,
-            obj.getProperty(runtime, PropNameIDCache::get(runtime, "loop"))))
+    if (!JSIConverter<std::variant<rngine::TileGrid, rngine::TileNode>>::
+            canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(
+                                                             runtime, "tile"))))
       return false;
     if (!JSIConverter<double>::canConvert(
             runtime,

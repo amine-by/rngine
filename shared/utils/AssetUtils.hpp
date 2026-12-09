@@ -1,13 +1,13 @@
 #pragma once
-#include "ObjectFit.hpp"
-#include "Repeat.hpp"
+#include "TileGrid.hpp"
+#include "TileNode.hpp"
 #include "include/core/SkCanvas.h"
 #include "modules/svg/include/SkSVGDOM.h"
+#include <variant>
 
 namespace margelo::nitro::rngine::AssetUtils {
-void drawAsset(SkCanvas *canvas, double asset, float targetWidth,
-               float targetHeight, bool flipH, bool flipV, double angle,
-               ObjectFit objectFit, bool clip, Repeat repeat, double progress);
-void updateProgress(double &progress, const double speed, const bool loop,
-                    const double asset, const double deltaTime);
+void drawAsset(SkCanvas *canvas, const std::variant<TileGrid, TileNode> &tile,
+               float targetWidth, float targetHeight, double angle, bool clip);
+void updateProgress(std::variant<TileGrid, TileNode> &tile,
+                    const double deltaTime);
 } // namespace margelo::nitro::rngine::AssetUtils
